@@ -5,78 +5,96 @@ Measured 2026-12-19 (issues #45, #46). This is the M1 field measurement that
 
 ## Result
 
-**84.4% auto-matched (347 of 411 artists). M1's 90% criterion is not met.**
+**With the same-name tie-breaker: 99.0% auto-matched (407 of 411 artists). M1's
+90% criterion is met.** Without it, the name-only rule auto-matched 84.4% (347 of
+411). Both figures come from the same MusicBrainz answers; the tie-breaker run
+made no new MusicBrainz request.
 
-| | Artists |
-|---|---|
-| Artists in the library (album artists) | 412 |
-| Skipped as a compilation pseudo-artist ("Various Artists"), as `encore sync` does | 1 |
-| Searched on MusicBrainz | 411 |
-| Not searched | 0 |
-| Auto-matched | 347 |
-| Sent to the review queue | 64 |
+| | Name only | With the tie-breaker |
+|---|---|---|
+| Artists in the library (album artists) | 412 | 412 |
+| Skipped as a compilation pseudo-artist ("Various Artists"), as `encore sync` does | 1 | 1 |
+| Searched on MusicBrainz | 411 | 411 |
+| Not searched | 0 | 0 |
+| Auto-matched on an exact name, no tie | 347 | 347 |
+| Auto-matched by the tie-breaker | 0 | 60 |
+| Sent to the review queue | 64 | 4 |
+| Wrong auto-matches (disagree with the reference) | 1 | 1 |
 
-Every auto-match was on an exact name. None came from an alias or a fuzzy name.
+No auto-match came from an alias or a fuzzy name.
+
+The tie-breaker (`tie-broken-by-plex-credit` in `docs/how-matching-decides.md`)
+acts only when two or more candidates are inside the ambiguity margin. It looks
+up who is credited on up to three of the MusicBrainz releases Plex's own agent
+matched for the artist's albums, and auto-matches only if exactly one tied
+candidate is credited and matches the name exactly or by alias. The thresholds
+did not change.
 
 ## Were the auto-matches right?
 
-Each artist was compared with an independent reference: the MusicBrainz artist
-credited on the albums Plex's own agent had matched in this library. 405 of the
-411 artists had one. This is not a person checking each row (that is
-`encore matches audit` and `encore matches score`), but it is a second opinion
-that does not come from encore's matcher.
+Each artist was compared with a reference: the MusicBrainz artist credited on the
+albums Plex's own agent had matched in this library. 405 of the 411 artists had
+one. This is not a person checking each row (that is `encore matches audit` and
+`encore matches score`).
 
-| Auto-matches | Artists |
+| Auto-matches | Name only | With the tie-breaker |
+|---|---|---|
+| Agree with the reference | 342 | 402 |
+| Disagree with the reference | 1 | 1 |
+| No reference to compare with | 4 | 4 |
+
+So 402 of the 403 auto-matches that could be checked agree (99.8%). The one
+disagreement is the same artist in both runs: a single-word name shared by several
+artists, where the reference was not among the eight candidates MusicBrainz
+returned. The tie-breaker did not touch it, because it was not a tie.
+
+**Read the 60 tie-broken agreements with care.** For those artists the reference
+and the tie-breaker draw on the same evidence (who is credited on the releases
+Plex matched), so their agreement shows the two are consistent, not that a second
+opinion confirmed them. The reference counts credits on all of an artist's
+releases; the tie-breaker reads at most three, so they could have differed, and
+did not. A check that does not share that evidence: MusicBrainz's own search
+ranking put the tie-breaker's choice first for 57 of the 60, and lower for 3. A
+person reviewing a sample in `encore matches audit` is still the only independent
+check.
+
+## Why the other 4 went to review
+
+| Reason | Name only | With the tie-breaker |
+|---|---|---|
+| Two or more candidates have exactly this name (the ambiguity margin) | 62 | 2 |
+| No candidate has this exact name or alias | 1 | 1 |
+| MusicBrainz returned no candidates | 1 | 1 |
+
+When two MusicBrainz artists share a name exactly, their scores differ only by
+MusicBrainz's own search score (at most 0.05), which is under the 0.03 ambiguity
+margin in most cases. The tie-breaker settled 60 of those 62 ties. The 2 it left
+have no Plex-matched release crediting any tied candidate; for both, the
+reference was not among the candidates either, so a guess would have been wrong.
+
+| Review-queue artists, with the tie-breaker | Artists |
 |---|---|
-| Agree with the reference | 342 |
-| Disagree with the reference | 1 |
-| No reference to compare with | 4 |
-
-So 342 of the 343 auto-matches that could be checked agree (99.7%). The one
-disagreement is a single-word name shared by several artists; encore's pick and
-the reference are different people, and the reference was not among the eight
-candidates MusicBrainz returned.
-
-## Why the other 64 went to review
-
-| Reason | Artists |
-|---|---|
-| Two or more candidates have exactly this name (the ambiguity margin) | 62 |
-| No candidate has this exact name or alias | 1 |
-| MusicBrainz returned no candidates | 1 |
-
-The review queue is almost entirely same-name artists. When two MusicBrainz
-artists share a name exactly, their scores differ only by MusicBrainz's own search
-score (at most 0.05), which is under the 0.03 ambiguity margin in most cases, so
-encore asks instead of guessing. Against the reference:
-
-| Review-queue artists | Artists |
-|---|---|
-| Reference is encore's top-ranked candidate | 57 |
-| Reference is a lower-ranked candidate | 3 |
 | Reference was not among the candidates | 2 |
 | No reference | 2 |
 
 ## What the thresholds change
 
-The same candidates were re-decided offline at other settings:
+The same candidates were re-decided offline at other settings, with the
+tie-breaker on:
 
 | Auto threshold | Ambiguity margin | Auto-matched | Disagree with reference |
 |---|---|---|---|
-| 0.80 to 0.95 | 0.03 or 0.05 | 347 | 1 |
+| 0.80 to 0.95 | 0.03 or 0.05 | 407 | 1 |
 | 0.80 to 0.95 | 0 | 409 | 4 |
 
 The auto threshold makes no difference on this library, because every candidate
-either matches the name exactly or scores well under 0.80. The margin is what
-decides. Removing it would reach 99.5% auto-matched, but it would resolve
-same-name artists by MusicBrainz's search ranking alone and quadruple the wrong
-matches. The thresholds in `src/encore/matching/scoring.py` stay as they are.
+either matches the name exactly or scores well under 0.80. Removing the margin
+would add 2 auto-matches and 3 wrong ones, because it resolves a tie by
+MusicBrainz's search ranking alone. The thresholds in
+`src/encore/matching/scoring.py` stay as they are.
 
-What would close the gap is a better tie-breaker for same-name artists, not a
-lower bar. Plex already knows the MusicBrainz release of many albums in a
-library; the artist credited on those releases is the reference used above, and
-it picks the right candidate for 57 of the 62 same-name ties. Using it is a
-feature decision, not a threshold change.
+Reading one release per tied artist, or every release, gives the same 407 as the
+cap of three: on this library, the first Plex-matched release was enough.
 
 ## How it was measured, and how to rerun it
 
@@ -84,18 +102,27 @@ feature decision, not a threshold change.
   2026-11-29 by the owner's local library-gap tool (artist names and Plex's own
   album matches). Nothing connected to the Plex server for this run, and no Plex
   token was read.
-- `scripts/match_spike.py` runs the production search and `decide()` with the
-  same name-only hints `encore match` uses, and prints counts only. It refuses an
+- `scripts/match_spike.py` runs the production search and
+  `decide_with_plex_credits()` with the same hints `encore match` builds, and
+  prints counts only. It refuses an
   input or cache file inside this repository, because a library's artist list is
   taste data (`docs/audits/dpia.md`).
 - MusicBrainz was queried once per artist, one request every 2 seconds (slower
   than the 1 a second MetaBrainz allows, to honor the 2-second crawl delay in its
   robots.txt). The search service was shedding load that morning, so the run
   resumed from its cache across several passes.
+- The tie-breaker run re-decided those cached candidates offline. The release
+  credits came from the same 2026-11-29 snapshot (the library-gap tool had
+  already looked up each of the 1,026 releases Plex matched), so it sent no
+  request to MusicBrainz or Plex.
 
-To rerun on another library, write a JSON list of `{"name": ..., "reference_mbid":
-...}` outside the repository (the reference may be `null`) and run:
+To rerun on another library, write a JSON list of `{"name": ...,
+"reference_mbid": ..., "album_release_mbids": [...]}` outside the repository (the
+reference may be `null`) and run:
 
     uv run python scripts/match_spike.py ARTISTS.json --cache CANDIDATES.json
 
-Add `--offline` to re-decide from the cache without contacting MusicBrainz.
+Add `--offline` to re-decide from the cache without contacting MusicBrainz, and
+`--release-credits CREDITS.json` (a JSON object from release MBID to the credited
+artist MBIDs) to turn the tie-breaker on. Without it the spike measures the
+name-only rule.

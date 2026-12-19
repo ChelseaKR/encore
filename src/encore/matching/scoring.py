@@ -38,6 +38,7 @@ __all__ = [
     "ArtistHints",
     "MatchDecision",
     "ScoreTerm",
+    "break_tie",
     "decide",
     "decision_reason",
     "explain_candidate",
@@ -72,6 +73,9 @@ class ArtistHints:
     guid_mbid: str | None = None
     type_hint: str | None = None
     country_hint: str | None = None
+    # MusicBrainz releases Plex's agent matched for this artist's albums. Never
+    # scored: `break_tie` reads their credits only to settle a same-name tie.
+    album_release_mbids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -88,6 +92,7 @@ class MatchDecision:
     chosen: ArtistCandidate | None
     confidence: float
     ranked: tuple[tuple[ArtistCandidate, float], ...] = field(default_factory=tuple)
+    tie_broken: bool = False
 
 
 def normalize_name(name: str) -> str:
@@ -187,6 +192,50 @@ def decide(
     )
 
 
+def break_tie(
+    hints: ArtistHints,
+    decision: MatchDecision,
+    credited: frozenset[str],
+    auto_threshold: float = AUTO_MATCH_THRESHOLD,
+    ambiguity_margin: float = AMBIGUITY_MARGIN,
+) -> MatchDecision:
+    """Settle a same-name near-tie with the artists credited on the library's albums.
+
+    Only an ``ambiguous`` decision is touched: the best candidate already
+    clears ``auto_threshold`` and the runner-up sits inside the margin. Among
+    the candidates inside that margin, exactly one must be credited on a
+    release Plex matched for this artist, must match the name exactly or by
+    exact alias, and must clear the threshold on its own score. Anything else
+    (no credit, a credit naming none of the tied candidates, or two tied
+    candidates credited) returns ``decision`` unchanged, so it stays in review.
+    The thresholds do not move, and a name alone never auto-matches.
+    """
+    if decision.status == "auto" or not decision.ranked or not credited:
+        return decision
+    scored = [(candidate, score_candidate(hints, candidate)) for candidate, _ in decision.ranked]
+    best_raw = max(raw for _, raw in scored)
+    if best_raw < auto_threshold:
+        return decision
+    tied = [(c, raw) for c, raw in scored if best_raw - raw < ambiguity_margin]
+    backed = [
+        (c, raw)
+        for c, raw in tied
+        if c.mbid in credited
+        and raw >= auto_threshold
+        and _name_component(hints.name, c) >= _ALIAS_SCORE
+    ]
+    if len(backed) != 1:
+        return decision
+    chosen, raw = backed[0]
+    return MatchDecision(
+        status="auto",
+        chosen=chosen,
+        confidence=min(raw, 1.0),
+        ranked=decision.ranked,
+        tie_broken=True,
+    )
+
+
 @dataclass(frozen=True)
 class ScoreTerm:
     """One addend of a candidate's score, with the reason it has that value.
@@ -281,6 +330,7 @@ DECISION_REASONS = (
     "ambiguous",
     "below-threshold",
     "no-candidates",
+    "tie-broken-by-plex-credit",
     "unrecorded",
 )
 
@@ -300,6 +350,8 @@ def decision_reason(
     if not decision.ranked:
         return "no-candidates"
     best = decision.ranked[0][1]
+    if decision.tie_broken:
+        return "tie-broken-by-plex-credit"
     if decision.status == "auto":
         return "auto-matched"
     if best < auto_threshold:

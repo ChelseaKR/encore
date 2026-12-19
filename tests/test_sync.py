@@ -11,7 +11,7 @@ from encore.models import Artist, utcnow
 from encore.plex import PlexMusicClient
 from encore.storage import Storage
 from encore.sync import SyncError, sync_artists
-from tests.plex_fixtures import FakeArtist, FakeLibrary, make_client_session
+from tests.plex_fixtures import FakeAlbum, FakeArtist, FakeLibrary, make_client_session
 
 
 def _client(libraries: list[FakeLibrary]) -> PlexMusicClient:
@@ -272,4 +272,24 @@ def test_listening_weights_degrade_to_all_zero_without_history(tmp_path: Path) -
         session.add(row)
         session.commit()
     assert storage.listening_weights() == {}  # tombstoned rows own nothing
+    storage.close()
+
+
+def test_sync_stores_the_album_releases_plex_matched_and_clears_them_when_gone(
+    tmp_path: Path,
+) -> None:
+    storage = Storage(tmp_path)
+    artist = FakeArtist("101", "Sentinel Band")
+    matched = FakeLibrary(
+        key="1",
+        title="Music",
+        artists=[artist],
+        albums=[FakeAlbum("201", "101", "One", "rel-2"), FakeAlbum("202", "101", "Two", "rel-1")],
+    )
+    sync_artists(storage, _client([matched]))
+    assert [row.album_mbids_json for row in _all_rows(storage)] == ['["rel-1", "rel-2"]']
+
+    report = sync_artists(storage, _client([FakeLibrary(key="1", title="Music", artists=[artist])]))
+    assert [row.album_mbids_json for row in _all_rows(storage)] == [None]
+    assert report.updated == 0  # tie-break input, not an identity change
     storage.close()

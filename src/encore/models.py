@@ -107,6 +107,10 @@ class Artist(SQLModel, table=True):
     first_seen_at: datetime = Field(default_factory=utcnow)
     last_seen_at: datetime = Field(default_factory=utcnow)
     removed_at: datetime | None = Field(default=None)
+    # The MusicBrainz releases Plex's agent matched for this artist's albums,
+    # as a sorted JSON list. Used only to break a tie between same-name
+    # MusicBrainz candidates; NULL means none were reported.
+    album_mbids_json: str | None = Field(default=None)
 
 
 # Valid ArtistMatch.status values. "auto"/"manual" are matched; "pending" is

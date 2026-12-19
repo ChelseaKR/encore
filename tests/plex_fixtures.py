@@ -35,6 +35,16 @@ class FakeArtist:
     play_count: int = 0
 
 
+@dataclass(frozen=True)
+class FakeAlbum:
+    """One album entry, with the MusicBrainz release Plex's agent matched (if any)."""
+
+    rating_key: str
+    artist_rating_key: str
+    title: str
+    release_mbid: str | None = None
+
+
 @dataclass
 class FakeLibrary:
     """One library section to serve from the fixture server."""
@@ -43,6 +53,7 @@ class FakeLibrary:
     title: str
     type: str = "artist"
     artists: list[FakeArtist] = field(default_factory=list)
+    albums: list[FakeAlbum] = field(default_factory=list)
 
 
 def _root_xml() -> str:
@@ -88,6 +99,24 @@ def _artists_page_xml(library: FakeLibrary, start: int, size: int) -> str:
     )
 
 
+def _albums_page_xml(library: FakeLibrary, start: int, size: int) -> str:
+    window = library.albums[start : start + size]
+    items = []
+    for album in window:
+        guid = f'<Guid id="mbid://{album.release_mbid}"/>' if album.release_mbid else ""
+        items.append(
+            f"<Directory ratingKey={quoteattr(album.rating_key)} "
+            f'key="/library/metadata/{album.rating_key}/children" '
+            f"parentRatingKey={quoteattr(album.artist_rating_key)} "
+            f'type="album" title={quoteattr(album.title)} addedAt="1" updatedAt="1">'
+            f"{guid}</Directory>"
+        )
+    return (
+        f'<MediaContainer size="{len(window)}" totalSize="{len(library.albums)}" '
+        f'offset="{start}">' + "".join(items) + "</MediaContainer>"
+    )
+
+
 class FixtureSession(ReadOnlySession):
     """Serves recorded-shape Plex XML; records every request it sees."""
 
@@ -96,7 +125,7 @@ class FixtureSession(ReadOnlySession):
         self.libraries = {library.key: library for library in libraries}
         self.calls: list[tuple[str, str]] = []
 
-    def _body_for(self, path: str, headers: dict[str, str]) -> str | None:
+    def _body_for(self, path: str, headers: dict[str, str], query: str = "") -> str | None:
         if path == "/":
             return _root_xml()
         if path == "/library":
@@ -109,6 +138,8 @@ class FixtureSession(ReadOnlySession):
             if path == f"/library/sections/{key}/all":
                 start = int(headers.get("X-Plex-Container-Start", 0))
                 size = int(headers.get("X-Plex-Container-Size", 100))
+                if "type=9" in query:  # plexapi's album libtype
+                    return _albums_page_xml(library, start, size)
                 return _artists_page_xml(library, start, size)
         return None
 
@@ -119,8 +150,9 @@ class FixtureSession(ReadOnlySession):
         path = (
             "/" + url.split("://", 1)[1].split("/", 1)[1] if "/" in url.split("://", 1)[1] else "/"
         )
-        path = path.split("?")[0].rstrip("/") or "/"
-        body = self._body_for(path, dict(request.headers))
+        path, _, query = path.partition("?")
+        path = path.rstrip("/") or "/"
+        body = self._body_for(path, dict(request.headers), query)
         response = Response()
         response.headers["Content-Type"] = "application/xml"
         if body is None:

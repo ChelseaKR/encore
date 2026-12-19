@@ -1,20 +1,24 @@
 """U8 validation spike: measure the auto-match rate on a real library (issue #45, #46).
 
-Runs the production matcher (`MusicBrainzClient.search_artists` + `decide`, with the
-name-only hints `run_matching_pass` uses) over a list of artist names and prints
-aggregate counts only. No artist name, MBID or title is ever printed, because a
+Runs the production matcher (`MusicBrainzClient.search_artists` +
+`decide_with_plex_credits`, with the hints `run_matching_pass` builds) over a list
+of artist names and prints aggregate counts only. No artist name, MBID or title is ever printed, because a
 library's artist list is taste data (docs/audits/dpia.md §4).
 
-Input is a JSON list of ``{"name": str, "reference_mbid": str | null}``. The
-reference is an independent opinion of the right artist, for example the artist
-credited on the albums Plex's own agent matched; where it exists the spike also
-reports how often an auto-match agrees with it.
+Input is a JSON list of ``{"name": str, "reference_mbid": str | null,
+"album_release_mbids": [str]}``. The reference is an independent opinion of the
+right artist, for example the artist credited on the albums Plex's own agent
+matched; where it exists the spike also reports how often an auto-match agrees
+with it. ``--release-credits`` is a JSON object mapping a release MBID to the
+artist MBIDs credited on it, so the same-name tie-breaker runs offline; without
+it the tie-breaker is off and the spike measures the name-only rule.
 
 Raw MusicBrainz candidates are cached in ``--cache`` so the threshold sweep can be
 rerun offline. The input and the cache hold taste data, so both must live outside
 this repository; the script refuses a path inside it.
 
 Usage: uv run python scripts/match_spike.py ARTISTS.json --cache CANDIDATES.json
+       [--release-credits CREDITS.json]
 """
 
 from __future__ import annotations
@@ -23,11 +27,12 @@ import argparse
 import json
 import sys
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from encore import __version__
+from encore.matching.engine import decide_with_plex_credits
 from encore.matching.mb import ArtistCandidate, MusicBrainzClient, MusicBrainzError, RateLimiter
 from encore.matching.scoring import (
     _ALIAS_SCORE,
@@ -36,7 +41,7 @@ from encore.matching.scoring import (
     ArtistHints,
     MatchDecision,
     _name_component,
-    decide,
+    decision_reason,
     score_candidate,
 )
 from encore.sync import is_compilation_artist
@@ -69,13 +74,24 @@ def classify(
     reference: str | None,
     threshold: float = AUTO_MATCH_THRESHOLD,
     margin: float = AMBIGUITY_MARGIN,
+    album_releases: tuple[str, ...] = (),
+    credits: Callable[[str], tuple[str, ...]] | None = None,
 ) -> Outcome:
     """Decide one artist the way production does and label the result."""
-    hints = ArtistHints(name=name)
-    decision = decide(hints, candidates, auto_threshold=threshold, ambiguity_margin=margin)
+    hints = ArtistHints(name=name, album_release_mbids=album_releases)
+    decision = decide_with_plex_credits(
+        hints,
+        candidates,
+        credits or (lambda _release: ()),
+        auto_threshold=threshold,
+        ambiguity_margin=margin,
+        use_plex_credits=credits is not None,
+    )
     if decision.status == "auto" and decision.chosen is not None:
         best = _name_component(name, decision.chosen)
         reason = "exact name" if best == 1.0 else "alias" if best >= _ALIAS_SCORE else "fuzzy"
+        if decision_reason(decision, threshold, margin) == "tie-broken-by-plex-credit":
+            reason = "tie broken by Plex credit"
         if reference is None:
             agreement = "no reference"
         else:
@@ -124,12 +140,17 @@ def summarize(outcomes: list[Outcome]) -> dict[str, object]:
     }
 
 
-def sweep(rows: Sequence[tuple[str, list[ArtistCandidate], str | None]]) -> list[dict[str, object]]:
+Row = tuple[str, list[ArtistCandidate], str | None, tuple[str, ...]]
+
+
+def sweep(
+    rows: Sequence[Row], credits: Callable[[str], tuple[str, ...]] | None = None
+) -> list[dict[str, object]]:
     """Re-decide every artist at each threshold/margin pair, offline."""
     results: list[dict[str, object]] = []
     for threshold in SWEEP_THRESHOLDS:
         for margin in SWEEP_MARGINS:
-            outcomes = [classify(n, c, r, threshold, margin) for n, c, r in rows]
+            outcomes = [classify(n, c, r, threshold, margin, a, credits) for n, c, r, a in rows]
             auto = [o for o in outcomes if o.status == "auto"]
             results.append(
                 {
@@ -203,6 +224,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("artists", type=Path)
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--offline", action="store_true", help="use only cached candidates")
+    parser.add_argument("--release-credits", type=Path, help="release MBID -> credited artists")
     args = parser.parse_args(argv)
     artists = json.loads(_outside_repo(args.artists).read_text(encoding="utf-8"))
     cache_path = _outside_repo(args.cache)
@@ -221,15 +243,27 @@ def main(argv: list[str] | None = None) -> int:
         finally:
             _save_cache(cache_path, cache)
             client.close()
-    rows = [
-        (e["name"], cache[e["name"]], e.get("reference_mbid"))
+    rows: list[Row] = [
+        (
+            e["name"],
+            cache[e["name"]],
+            e.get("reference_mbid"),
+            tuple(e.get("album_release_mbids", ())),
+        )
         for e in entries
         if e["name"] in cache
     ]
-    report = summarize([classify(n, c, r) for n, c, r in rows])
+    credits = None
+    if args.release_credits is not None:
+        table = json.loads(_outside_repo(args.release_credits).read_text(encoding="utf-8"))
+        credits = lambda release: tuple(table.get(release, ()))  # noqa: E731
+    report = summarize(
+        [classify(n, c, r, album_releases=a, credits=credits) for n, c, r, a in rows]
+    )
     report["compilations_skipped"] = len(artists) - len(entries)
     report["not_searched"] = len(entries) - len(rows)
-    report["sweep"] = sweep(rows)
+    report["tie_breaker"] = "on" if credits is not None else "off"
+    report["sweep"] = sweep(rows, credits)
     print(json.dumps(report, indent=2))
     # Nonzero while any artist is still unsearched, so a rerun can resume.
     return 0 if report["not_searched"] == 0 else 3

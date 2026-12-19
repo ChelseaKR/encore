@@ -59,10 +59,23 @@ def test_summary_counts_and_never_divides_by_zero() -> None:
 
 
 def test_sweep_lowering_the_margin_auto_matches_the_near_tie() -> None:
-    rows = [("Sentinel", [_cand("mb-1", "Sentinel"), _cand("mb-2", "Sentinel", score=99)], "mb-2")]
+    twins = [_cand("mb-1", "Sentinel"), _cand("mb-2", "Sentinel", score=99)]
+    rows: list[match_spike.Row] = [("Sentinel", twins, "mb-2", ())]
     by_pair = {(r["threshold"], r["margin"]): r for r in sweep(rows)}
     assert by_pair[(0.90, 0.03)]["auto"] == 0
     assert by_pair[(0.90, 0.0)] == {"threshold": 0.90, "margin": 0.0, "auto": 1, "disagrees": 1}
+
+
+def test_the_spike_runs_the_production_tie_breaker_only_when_given_credits() -> None:
+    twins = [_cand("mb-1", "Sentinel"), _cand("mb-2", "Sentinel", score=99)]
+
+    def credits(release: str) -> tuple[str, ...]:
+        return {"rel-1": ("mb-2",)}.get(release, ())
+
+    on = classify("Sentinel", twins, "mb-2", album_releases=("rel-1",), credits=credits)
+    assert on == Outcome("auto", "tie broken by Plex credit", "agrees")
+    off = classify("Sentinel", twins, "mb-2", album_releases=("rel-1",))
+    assert off.status == "pending"
 
 
 def test_refuses_taste_data_inside_the_repository(tmp_path: Path) -> None:

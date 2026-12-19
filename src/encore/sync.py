@@ -13,6 +13,7 @@ level. Enforced by the privacy regressions in `tests/test_scheduler.py`.
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -77,10 +78,13 @@ def _resolve_library_keys(
     return list(dict.fromkeys(selection))  # de-dupe, keep order
 
 
-def _upsert_artist(existing: dict[str, Artist], entry: PlexArtist) -> tuple[Artist, str]:
+def _upsert_artist(
+    existing: dict[str, Artist], entry: PlexArtist, album_mbids: tuple[str, ...] = ()
+) -> tuple[Artist, str]:
     """Apply one inventoried artist; return the row and what happened to it."""
     now = utcnow()
     row = existing.get(entry.rating_key)
+    mbids_json = json.dumps(list(album_mbids)) if album_mbids else None
     if row is None:
         return (
             Artist(
@@ -89,6 +93,7 @@ def _upsert_artist(existing: dict[str, Artist], entry: PlexArtist) -> tuple[Arti
                 plex_guid=entry.guid,
                 library_key=entry.library_key,
                 play_count=entry.play_count,
+                album_mbids_json=mbids_json,
                 first_seen_at=now,
                 last_seen_at=now,
             ),
@@ -111,6 +116,8 @@ def _upsert_artist(existing: dict[str, Artist], entry: PlexArtist) -> tuple[Arti
     # F9: plays ride every sync. A count that *dropped* is still the
     # server's truth — store it, never clamp.
     row.play_count = entry.play_count
+    # Not counted as "updated": album matches are tie-break input, not identity.
+    row.album_mbids_json = mbids_json
     row.last_seen_at = now
     return row, outcome
 
@@ -139,9 +146,11 @@ def sync_artists(
     if machine_identifier is not None:
         storage.set_plex_machine_identifier(machine_identifier)
     inventory: list[PlexArtist] = []
+    album_mbids: dict[str, tuple[str, ...]] = {}
     skipped = 0
     for key in keys:
         entries = client.artists(key)
+        album_mbids.update(client.album_release_mbids(key))
         for entry in entries:
             if is_compilation_artist(entry.name):
                 logger.debug("sync: skipping compilation pseudo-artist %r", entry.name)
@@ -165,7 +174,7 @@ def sync_artists(
         existing = {row.plex_rating_key: row for row in rows}
         seen_keys: set[str] = set()
         for entry in inventory:
-            row, outcome = _upsert_artist(existing, entry)
+            row, outcome = _upsert_artist(existing, entry, album_mbids.get(entry.rating_key, ()))
             counts[outcome] += 1
             seen_keys.add(entry.rating_key)
             session.add(row)

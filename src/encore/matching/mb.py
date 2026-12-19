@@ -33,6 +33,7 @@ __all__ = [
     "ArtistCandidate",
     "MusicBrainzClient",
     "MusicBrainzError",
+    "MusicBrainzNotFoundError",
     "RateLimiter",
     "ReleaseGroupInfo",
     "mb_rate_limiter",
@@ -64,6 +65,10 @@ _LUCENE_SPECIALS = '+-&|!(){}[]^"~*?:\\/'
 
 class MusicBrainzError(Exception):
     """The MusicBrainz API could not be reached or answered unusably."""
+
+
+class MusicBrainzNotFoundError(MusicBrainzError):
+    """MusicBrainz answered 404: the entity at that id does not exist (any more)."""
 
 
 class RateLimiter:
@@ -323,6 +328,33 @@ class MusicBrainzClient:
         logger.debug("MusicBrainz browse returned %d release-group(s)", len(groups))
         return groups
 
+    def release_artist_mbids(self, release_mbid: str) -> tuple[str, ...]:
+        """Return the MBIDs of the artists credited on one release, in credit order.
+
+        The same-name tie-breaker's evidence (`encore.matching.engine`). A
+        release MusicBrainz no longer has (merged or removed) credits nobody,
+        so it returns an empty tuple rather than failing the match.
+
+        Raises:
+            MusicBrainzError: the API was unreachable or kept answering
+                429/503/5xx after the bounded retries.
+        """
+        try:
+            response = self._request_with_retries(
+                f"/release/{release_mbid}", {"inc": "artist-credits", "fmt": "json"}
+            )
+        except MusicBrainzNotFoundError:
+            return ()
+        payload: object = response.json()
+        credits = payload.get("artist-credit", []) if isinstance(payload, dict) else []
+        found: list[str] = []
+        for credit in credits if isinstance(credits, list) else []:
+            artist = credit.get("artist") if isinstance(credit, dict) else None
+            mbid = artist.get("id") if isinstance(artist, dict) else None
+            if isinstance(mbid, str) and mbid not in found:
+                found.append(mbid)
+        return tuple(found)
+
     def _request_with_retries(self, path: str, params: dict[str, str]) -> httpx.Response:
         """GET a WS/2 path under the rate limiter, honoring ``Retry-After``."""
         url = f"{self._base_url}{path}"
@@ -348,6 +380,8 @@ class MusicBrainzClient:
                 self._sleep(delay)
                 continue
             break
+        if last_status == httpx.codes.NOT_FOUND:
+            raise MusicBrainzNotFoundError(f"MusicBrainz has no {path.split('/')[1]} at this id")
         raise MusicBrainzError(f"MusicBrainz request failed with HTTP {last_status} after retries")
 
 
