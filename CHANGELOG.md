@@ -8,6 +8,15 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`encore sync` answered an unreachable Plex server with a Python
+  traceback.** A mistyped address or a server that was off reached the
+  operator as a raw `requests` `ConnectionError` stack, found while testing
+  `docs/run-it-daily.md` on 2026-12-19. Connecting now raises
+  `PlexConnectionError`, whose message names the server address and the kind of
+  failure and never the token: `encore sync` prints that one line and exits 1,
+  a refused token says to run `encore plex configure` again, and the scheduled
+  sync records the failure for `encore doctor` instead of letting it escape to
+  APScheduler.
 - **The container image did not contain the dependencies the project tests
   and the release SBOM lists.** The Dockerfile's build stage ran `pip install .`,
   which resolves `pyproject.toml`'s lower bounds against PyPI at build time and

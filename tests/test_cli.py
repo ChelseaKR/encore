@@ -11,7 +11,7 @@ from sqlmodel import select
 
 from encore import cli
 from encore.notify import DeliveryError, run_delivery_cycle
-from encore.plex import PlexMusicClient
+from encore.plex import PlexConnectionError, PlexMusicClient
 from encore.storage import DATA_DIR_ENV, Storage
 from tests.notify_fixtures import (
     ARTIST_NAME,
@@ -150,6 +150,23 @@ def test_sync_requires_configured_credentials(
 ) -> None:
     assert cli.main(["sync", "--data-dir", str(tmp_path)]) == 2
     assert "no Plex credentials configured" in capsys.readouterr().err
+
+
+def test_sync_against_an_unreachable_server_prints_one_line_and_exits_1(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    storage = Storage(tmp_path)
+    storage.set_plex_credentials("http://plex.invalid:32400", "token-needle-unreachable")
+    storage.close()
+
+    def unreachable(url: str, token: str) -> PlexMusicClient:
+        raise PlexConnectionError(f"could not reach the Plex server at {url} (ConnectionError)")
+
+    monkeypatch.setattr(cli, "PlexMusicClient", unreachable)
+    assert cli.main(["sync", "--data-dir", str(tmp_path)]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("error: could not reach the Plex server at http://plex.invalid:32400")
+    assert "Traceback" not in err and "token-needle-unreachable" not in err
 
 
 def test_sync_runs_the_real_inventory_pipeline(

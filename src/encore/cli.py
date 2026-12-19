@@ -78,7 +78,7 @@ from encore.matching.mb import MusicBrainzClient
 from encore.models import CHANNEL_KIND_WEBHOOK, CHANNEL_KINDS, CHANNEL_MODES, utcnow
 from encore.notify import DeliveryError, run_delivery_cycle, send_test_notification
 from encore.notify.render import render_event
-from encore.plex import PlexMusicClient, PlexWriteAttemptError
+from encore.plex import PlexConnectionError, PlexMusicClient, PlexWriteAttemptError
 from encore.portable import (
     ImportStrategy,
     PortableError,
@@ -632,7 +632,7 @@ def _cmd_sync(args: argparse.Namespace) -> int:
             return 2
         client = PlexMusicClient(*credentials)
         report = sync_artists(storage, client, args.library)
-    except (SyncError, SecretDecryptionError, PlexWriteAttemptError) as exc:
+    except (SyncError, SecretDecryptionError, PlexWriteAttemptError, PlexConnectionError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:

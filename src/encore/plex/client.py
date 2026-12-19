@@ -23,11 +23,13 @@ from dataclasses import dataclass
 from typing import Any
 
 import requests
+from plexapi.exceptions import PlexApiException, Unauthorized
 from plexapi.server import PlexServer
 
 __all__ = [
     "READ_METHODS",
     "PlexArtist",
+    "PlexConnectionError",
     "PlexLibrary",
     "PlexMusicClient",
     "PlexWriteAttemptError",
@@ -49,6 +51,14 @@ class PlexWriteAttemptError(RuntimeError):
     Encore never has a legitimate reason to write to Plex (docs/adr/0007;
     README non-goals) — this firing means a bug, and failing loudly here is
     the point of the transport guard.
+    """
+
+
+class PlexConnectionError(RuntimeError):
+    """The Plex server could not be reached, or refused the stored token.
+
+    The message names the server URL and the kind of failure only, never the
+    token, so a caller can print it or record it in a heartbeat as is.
     """
 
 
@@ -117,6 +127,7 @@ class PlexMusicClient:
 
         Raises:
             TypeError: ``session`` is not a `ReadOnlySession`.
+            PlexConnectionError: the server was unreachable or refused the token.
         """
         if session is None:
             session = ReadOnlySession()
@@ -130,7 +141,20 @@ class PlexMusicClient:
         # explicit here; the facade converts every value into Encore's typed
         # dataclasses before it can reach the rest of the application.
         server_factory: Any = PlexServer
-        self._server = server_factory(base_url, token=token, session=session)
+        try:
+            self._server = server_factory(base_url, token=token, session=session)
+        except Unauthorized as exc:
+            raise PlexConnectionError(
+                f"the Plex server at {base_url} refused the stored token; "
+                "run `encore plex configure` again with a current one"
+            ) from exc
+        except (requests.exceptions.RequestException, PlexApiException) as exc:
+            # A typo'd host or a server that is off used to reach the operator
+            # as a raw requests traceback from `encore sync`.
+            raise PlexConnectionError(
+                f"could not reach the Plex server at {base_url} ({type(exc).__name__}); "
+                "check that it is running and that this address works from where encore runs"
+            ) from exc
 
     def __repr__(self) -> str:
         """Identify the client by server URL only — never the token (OBS-11)."""

@@ -6,6 +6,7 @@ This package is the only place in the codebase permitted to import
 
 from encore.plex.client import (
     PlexArtist,
+    PlexConnectionError,
     PlexLibrary,
     PlexMusicClient,
     PlexWriteAttemptError,
@@ -14,6 +15,7 @@ from encore.plex.client import (
 
 __all__ = [
     "PlexArtist",
+    "PlexConnectionError",
     "PlexLibrary",
     "PlexMusicClient",
     "PlexWriteAttemptError",
