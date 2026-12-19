@@ -155,6 +155,31 @@ def test_the_container_gate_builds_against_current_debian_not_a_local_cache() ->
         )
 
 
+def test_the_image_installs_the_locked_dependency_set_and_nothing_else() -> None:
+    """The shipped image, the tested environment and the release SBOM must agree.
+
+    The build stage ran `pip install .`, which resolves pyproject.toml's lower
+    bounds against PyPI and never reads uv.lock. Measured 2026-12-19: the image
+    carried sqlalchemy 2.1.10 while uv.lock pinned 2.0.51, so the SBOM that
+    `release.yml` generates from `uv sync --locked --no-dev` described a
+    different image from the one it shipped beside.
+    """
+    stage = (REPO / "Dockerfile").read_text(encoding="utf-8").split("\nFROM ")[1]
+    build = "\n".join(line for line in stage.splitlines() if not line.lstrip().startswith("#"))
+    assert "COPY pyproject.toml uv.lock" in build, "the build stage no longer sees uv.lock"
+    assert re.search(r"uv export --locked --no-dev\b", build), (
+        "the build stage no longer exports the lock with --locked --no-dev, the same "
+        "selection release.yml's SBOM is generated from"
+    )
+    assert "--require-hashes -r" in build, "locked requirements are no longer hash-checked"
+    installs = re.findall(r"pip install [^\n\\]*", build)
+    unpinned = [line for line in installs if "-r " not in line and "--no-deps" not in line]
+    assert not unpinned, f"a pip install can resolve outside uv.lock: {unpinned}"
+    assert re.search(r"ghcr\.io/astral-sh/uv:[0-9.]+@sha256:[0-9a-f]{64}", build), (
+        "uv must come from a digest-pinned image"
+    )
+
+
 def test_readme_status_line_matches_the_roadmap_snapshot() -> None:
     readme_milestone = re.search(r"\*\*Status:\*\* pre-alpha · `(M[0-9]+)` in progress", _readme())
     roadmap_milestone = re.search(

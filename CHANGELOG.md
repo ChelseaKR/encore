@@ -8,6 +8,19 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The container image did not contain the dependencies the project tests
+  and the release SBOM lists.** The Dockerfile's build stage ran `pip install .`,
+  which resolves `pyproject.toml`'s lower bounds against PyPI at build time and
+  never reads `uv.lock`. Measured 2026-12-19, the image carried sqlalchemy
+  2.1.10, uvicorn 0.58.0 and websockets 17.4 against older locked releases, so
+  the tested environment, the SBOM `release.yml` generates from
+  `uv sync --locked --no-dev`, and the shipped image were three different sets.
+  The build stage now exports the lock with `uv export --locked --no-dev`,
+  installs it with `pip install --require-hashes`, and installs encore itself
+  with `--no-deps`; uv comes from its own digest-pinned image and stays out of
+  the runtime stage. A rebuilt image's `pip freeze` now equals the lock exactly,
+  except two Windows-only packages. `tests/test_published_claims.py` fails if
+  any of those four properties is dropped.
 - **Main went red while the repository sat archived, with no commit to blame.**
   Three things moved under it between 2026-10-21 and 2026-12-19. A watch-engine
   test dated its "upcoming" release 2026-12-01 against the real clock, so it

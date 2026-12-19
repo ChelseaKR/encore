@@ -2,9 +2,24 @@
 # (04-architecture.md §deployment, docs/adr/0005-sqlite-single-container.md).
 FROM python:3.12-slim AS build
 WORKDIR /app
-COPY pyproject.toml README.md LICENSE ./
+# The image installs exactly the dependency set uv.lock pins, hash-checked.
+#
+# This stage used to run `pip install .`, which resolves pyproject.toml's lower
+# bounds against PyPI at build time and never reads uv.lock. Measured 2026-12-19:
+# the image carried sqlalchemy 2.1.10, uvicorn 0.58.0 and websockets 17.4 while
+# the lock pinned older releases, so the tested environment, the release SBOM
+# (generated from `uv sync --locked --no-dev`) and the shipped image were three
+# different dependency sets. Now the lock is exported (`--locked` fails if it no
+# longer satisfies pyproject.toml), pip installs it with `--require-hashes`, and
+# the project itself goes in with `--no-deps` so nothing outside the lock can
+# arrive. uv comes from its own image, pinned by digest; it never reaches the
+# runtime stage.
+COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /usr/local/bin/uv
+COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
-RUN pip install --no-cache-dir .
+RUN uv export --locked --no-dev --no-emit-project --format requirements-txt -o /tmp/requirements.txt \
+    && pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt \
+    && pip install --no-cache-dir --no-deps .
 
 FROM python:3.12-slim
 # SEC-28: take Debian's published security updates at build time.
@@ -23,8 +38,8 @@ FROM python:3.12-slim
 #
 # This does mean the runtime layer is not byte-reproducible across time. That
 # was already true of a floating `python:3.12-slim` tag, and the reproducibility
-# the project actually pins is the Python layer (`uv.lock`, `--frozen`), which
-# this does not touch.
+# the project actually pins is the Python layer (`uv.lock`, installed
+# hash-checked in the build stage above), which this does not touch.
 RUN apt-get update \
     && apt-get upgrade -y \
     && apt-get clean \
