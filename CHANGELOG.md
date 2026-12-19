@@ -290,6 +290,16 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Plex, the one restart the sync scheduler needs, the first sync, match, review
   and watch by hand, alert channels, feeds, and what then runs on its own. Each
   command was run against a fresh container on 2026-12-19.
+- **The U8 validation spike ran on a real library: 84.4% auto-matched, short of
+  M1's 90%.** `scripts/match_spike.py` runs the production search and decision
+  over an artist list and prints counts only (it refuses taste-data files inside
+  the repository). On a 411-artist library, 347 artists auto-matched, all on an
+  exact name, and 342 of the 343 that could be checked agreed with an
+  independent reference (the artist credited on albums Plex had matched). 62 of
+  the 64 review-queue artists share an exact name with another MusicBrainz
+  artist. No auto threshold from 0.80 to 0.95 changes the result; dropping the
+  ambiguity margin would auto-match 409 but quadruple the wrong matches, so the
+  thresholds stay. Results and method: `docs/u8-match-rate.md`.
 - **Signed outbound webhooks, with a versioned event schema.** The README's non-goals
   drew the line here in terms — "At most: standard outbound webhooks on new-release
   events so *other* tools can subscribe" — and nothing had built it. Apprise's generic

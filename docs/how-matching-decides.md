@@ -84,8 +84,11 @@ than as upstream has since revised it.
 They are set from the 23-case fixture battery in
 `tests/test_matching_engine.py`, which gates ≥95% correct decisions and zero
 wrong auto-matches on every run. The ≥90% *field* rate on a real library is
-the U8 validation spike, which has not run (issues #45, #46) — until it does,
-these numbers are a defensible starting point and not a measured optimum.
+the U8 validation spike. It ran on 2026-12-19 (`docs/u8-match-rate.md`): 84.4%
+auto-matched, short of 90%, with 342 of 343 checkable auto-matches agreeing with
+an independent reference. Nearly every review-queue artist shares an exact name
+with another MusicBrainz artist, so no threshold in this file closes the gap; a
+better tie-breaker would. The numbers stay as they are.
 
 `encore matches audit --out audit.jsonl` writes every current decision with
 its evidence and an empty `correct` column, which is the sample sheet that
