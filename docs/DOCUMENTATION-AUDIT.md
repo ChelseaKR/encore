@@ -47,7 +47,7 @@ These are real predicates, so they can pass or fail.
 | Root process docs | pass | `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md` |
 | Root legal, citation, and conduct docs | pass | `LICENSE`, `NOTICE`, `CITATION.cff`, `CODE_OF_CONDUCT.md` |
 | Root-adjacent GitHub templates | pass | `.github/PULL_REQUEST_TEMPLATE.md`, `.github/CODEOWNERS` |
-| Local doc links resolve | pass | 37 relative links checked in 34 Markdown files; 0 unresolved |
+| Local doc links resolve | pass | 38 relative links checked in 35 Markdown files; 0 unresolved |
 
 ## Inventory
 
@@ -55,7 +55,7 @@ Counts, not verdicts. A count cannot pass or fail; it can only be current, which
 
 | Surface | Count | Evidence |
 | --- | ---: | --- |
-| Hand-authored docs | 38 | Markdown at the repository root and under `.github/` and `docs/`, plus the root legal and template files |
+| Hand-authored docs | 39 | Markdown at the repository root and under `.github/` and `docs/`, plus the root legal and template files |
 | Test modules | 43 | `tests/test_*.py` |
 | Test support files | 4 | other `tests/*.py` (fixtures, `__init__.py`) |
 | Workflow files | 5 | `.github/workflows/*.yml` |
@@ -69,7 +69,7 @@ Up to 5 representative files per category; the complete list follows below.
 | --- | ---: | --- |
 | architecture and interfaces | 15 | `docs/adr/0000-record-architecture-decisions.md`, `docs/adr/0001-release-group-level-watching.md`, `docs/adr/0002-poll-dont-webhook.md`, `docs/adr/0003-metabrainz-sole-metadata-supplier.md`, `docs/adr/0004-server-rendered-htmx-ui.md`, plus 10 more |
 | entry points and repo process | 10 | `.github/CODEOWNERS`, `.github/PULL_REQUEST_TEMPLATE.md`, `CHANGELOG.md`, `CITATION.cff`, `CODE_OF_CONDUCT.md`, plus 5 more |
-| other docs | 7 | `DEFINITION_OF_DONE.md`, `docs/I18N.md`, `docs/PROJECT-SCOPE.md`, `docs/README.md`, `docs/how-matching-decides.md`, plus 2 more |
+| other docs | 8 | `DEFINITION_OF_DONE.md`, `docs/I18N.md`, `docs/PROJECT-SCOPE.md`, `docs/README.md`, `docs/how-matching-decides.md`, plus 3 more |
 | planning and research | 1 | `docs/ROADMAP.md` |
 | safety, privacy, accessibility, and audits | 5 | `docs/DOCUMENTATION-AUDIT.md`, `docs/RESPONSIBLE-TECH-AUDITS.md`, `docs/audits/dpia.md`, `docs/audits/residual-risk.md`, `docs/audits/security-threat-model.md` |
 
@@ -181,6 +181,7 @@ Up to 5 representative files per category; the complete list follows below.
 - `docs/audits/residual-risk.md`
 - `docs/audits/security-threat-model.md`
 - `docs/how-matching-decides.md`
+- `docs/run-it-daily.md`
 - `docs/self-hosted-mirror.md`
 - `docs/webhooks.md`
 

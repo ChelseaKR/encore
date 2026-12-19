@@ -275,6 +275,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A way to run encore every day before the setup wizard exists.**
+  `compose.yaml` runs the image with its data in a named volume, listening on
+  the local machine only, and `docs/run-it-daily.md` walks through connecting
+  Plex, the one restart the sync scheduler needs, the first sync, match, review
+  and watch by hand, alert channels, feeds, and what then runs on its own. Each
+  command was run against a fresh container on 2026-12-19.
 - **Signed outbound webhooks, with a versioned event schema.** The README's non-goals
   drew the line here in terms — "At most: standard outbound webhooks on new-release
   events so *other* tools can subscribe" — and nothing had built it. Apprise's generic
