@@ -23,9 +23,12 @@
 Repo status: **Pre-alpha, M2 in progress.** M1 is *feature*-complete (F0
 SQLite WAL storage with forward migrations and encrypted-at-rest settings, F1
 read-only Plex sync, F2 MusicBrainz matching), with one exit criterion
-deliberately outstanding: the U8 validation spike has not run, so the ≥90%
-auto-match rate on a real library is unmeasured and the auto-match thresholds
-in `src/encore/matching/scoring.py` remain provisional (§7, §8 — issue #21).
+outstanding: the U8 validation spike ran on 2026-12-19 and measured 84.4%
+auto-matched on a real 411-artist library, short of the ≥90% target
+(`docs/u8-match-rate.md`). Precision held (342 of 343 checkable auto-matches
+agree with an independent reference); the gap is same-name artists sent to
+review, which no threshold in `src/encore/matching/scoring.py` closes (§7, §8 —
+issue #21).
 M1 is therefore not *closed*; its remaining criterion is carried into the M2
 soak. M2 is most of the way there: F3 release watching, F4 notifications, and
 F5 standing feeds have landed. **F6, the
@@ -155,7 +158,7 @@ OCI image.
 | Full-history secret scan (TruffleHog, verified) | AUTO (SEC-19) | 0 verified | 5 | Met — weekly, `.github/workflows/trufflehog.yml` (wired 2026-07-05) |
 | CI egress policy (Harden-Runner) | AUTO (SEC-04) | audit today | 1–9 | Met at `audit` — every workflow; flips to `block` once the steady-state endpoint allowlist is known from a few runs' telemetry |
 | MB rate-limit violations (soak counter) | AUTO (project) | 0 | 4 | Polling code exists (F3, 2026-07-31): all MB traffic — search and browse — shares one process-global limiter, tested at the unit level. **Amended 2026-09-06 (#63):** that limiter is still one per process, but its interval is now resolved from the configured endpoint — pinned at 1 req/s against MetaBrainz's own host whatever `ENCORE_MB_RATE_LIMIT` says, and operator-set only against a self-hosted mirror (`src/encore/endpoints.py`, `docs/self-hosted-mirror.md`). The violations this row counts are violations against the PUBLIC host, so the target is unchanged; the soak *counter* itself still needs a real 24h deployment and lands with the M2 exit soak |
-| Auto-match precision (fixture library) | AUTO (project) | ≥95% fixtures; ≥90% field | 4 | **Fixture half met (F2, 2026-07-17)** — the 23-case known-nasty battery in `tests/test_matching_engine.py` gates ≥95% correct decisions and zero wrong auto-matches on every run; the ≥90% field half needs the U8 validation spike on a real library, which also freezes the provisional thresholds |
+| Auto-match precision (fixture library) | AUTO (project) | ≥95% fixtures; ≥90% field | 4 | **Fixture half met (F2, 2026-07-17)** — the 23-case known-nasty battery in `tests/test_matching_engine.py` gates ≥95% correct decisions and zero wrong auto-matches on every run. **Field half not met (U8, 2026-12-19)**: 84.4% auto-matched (347/411) on a real library, 342 of 343 checkable auto-matches agreeing with an independent reference; 62 of the 64 review-queue artists share an exact name with another MusicBrainz artist (`docs/u8-match-rate.md`) |
 
 No row is a bare `N/A` — every one carries its reason and the milestone it activates
 at (DOC-12/13).
@@ -177,12 +180,12 @@ being summarized away.
 - **M1 — Sync & match** (feature-complete, exit criterion outstanding; F0
   storage complete, F1 Plex sync complete 2026-07-17, F2 matching engine +
   review queue complete 2026-07-17). *Exit:* validation spike committed —
-  **not done**; ≥90% auto-match on the reference library — **not measured**
-  (U8 needs a real Plex library, a human-input task, and freezing the
-  provisional thresholds depends on it); the read-only-Plex and no-outing
+  **done 2026-12-19** (`scripts/match_spike.py`); ≥90% auto-match on the
+  reference library — **measured, not met**: 84.4%, with the shortfall almost
+  entirely same-name artists held for review (`docs/u8-match-rate.md`); the read-only-Plex and no-outing
   guards land as tests and go merge-blocking — done with F1/F2
   (`make responsible`, CI stage 8). §1 states the same status: two of three
-  met, M1 open until U8 runs.
+  met, M1 open until the auto-match rate reaches 90% on a real library.
 - **M2 — Watch & alert** (F3–F6, the MVP line; F3 release watching complete
   2026-07-31 — poller, diff engine, baseline seeding per `docs/adr/0011`,
   events table, second scheduler, `encore watch`. F4 notifications complete
