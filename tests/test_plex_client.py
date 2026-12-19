@@ -7,12 +7,14 @@ here instead of in a user's install.
 
 from __future__ import annotations
 
-from typing import cast
+from typing import Any, cast
 
 import pytest
+import requests
 
 from encore.plex import (
     PlexArtist,
+    PlexConnectionError,
     PlexMusicClient,
     PlexWriteAttemptError,
     ReadOnlySession,
@@ -117,3 +119,34 @@ def test_client_facade_exposes_no_mutating_operation() -> None:
     # notifications). It is a read of a value plexapi already holds — the
     # facade still exposes no verb that could write to Plex.
     assert public_names == {"artists", "base_url", "machine_identifier", "music_libraries"}
+
+
+class _UnreachableSession(ReadOnlySession):
+    def request(self, method: str | bytes, url: str | bytes, *args: Any, **kwargs: Any) -> Any:
+        raise requests.exceptions.ConnectionError("fixture: name or service not known")
+
+
+class _UnauthorizedSession(ReadOnlySession):
+    def request(self, method: str | bytes, url: str | bytes, *args: Any, **kwargs: Any) -> Any:
+        response = requests.Response()
+        response.status_code = 401
+        response.url = str(url)
+        response._content = b"<html>401 Unauthorized</html>"
+        return response
+
+
+def test_an_unreachable_server_is_a_plain_error_not_a_traceback() -> None:
+    with pytest.raises(PlexConnectionError, match="could not reach the Plex server") as info:
+        PlexMusicClient(
+            "http://plex.invalid:32400", "token-needle-unreachable", session=_UnreachableSession()
+        )
+    assert "token-needle-unreachable" not in str(info.value)
+    assert "ConnectionError" in str(info.value)
+
+
+def test_a_refused_token_says_to_configure_again() -> None:
+    with pytest.raises(PlexConnectionError, match="refused the stored token") as info:
+        PlexMusicClient(
+            "http://plex.test:32400", "token-needle-refused", session=_UnauthorizedSession()
+        )
+    assert "token-needle-refused" not in str(info.value)

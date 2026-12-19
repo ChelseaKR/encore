@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from encore import scheduler
-from encore.plex import PlexMusicClient
+from encore.plex import PlexConnectionError, PlexMusicClient
 from encore.secretstore import SecretDecryptionError
 from encore.storage import Storage
 from encore.sync import SyncError
@@ -139,6 +139,27 @@ def test_scheduled_sync_handles_removed_credentials_and_sync_errors(
     with caplog.at_level(logging.ERROR):
         scheduler._run_scheduled_sync(storage)
     assert "fixture sync failure" in caplog.text
+    storage.close()
+
+
+def test_scheduled_sync_records_an_unreachable_server_as_a_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    storage = Storage(tmp_path)
+    storage.set_plex_credentials("http://plex.invalid:32400", "token-needle-scheduled-down")
+
+    def unreachable(*_args: Any) -> PlexMusicClient:
+        raise PlexConnectionError("could not reach the Plex server (ConnectionError)")
+
+    monkeypatch.setattr(scheduler, "PlexMusicClient", unreachable)
+    with caplog.at_level(logging.ERROR):
+        scheduler._run_scheduled_sync(storage)  # logged and recorded, not raised
+    row = next(r for r in storage.list_scheduler_heartbeats() if r.job_id == "plex-sync")
+    assert (
+        row.last_error == "PlexConnectionError: could not reach the Plex server (ConnectionError)"
+    )
+    assert row.consecutive_failures == 1
+    assert "token-needle-scheduled-down" not in caplog.text
     storage.close()
 
 

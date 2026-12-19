@@ -35,7 +35,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from encore.matching.engine import run_matching_pass
 from encore.matching.mb import MusicBrainzClient
 from encore.notify import run_delivery_cycle
-from encore.plex import PlexMusicClient
+from encore.plex import PlexConnectionError, PlexMusicClient
 from encore.recommend.engine import refresh_recommendations
 from encore.recommend.lb import ListenBrainzClient
 from encore.secretstore import SecretDecryptionError
@@ -151,10 +151,10 @@ def _run_scheduled_sync(storage: Storage) -> None:
         try:
             client = PlexMusicClient(base_url, token)
             sync_artists(storage, client)
-        except SyncError as exc:
+        except (SyncError, PlexConnectionError) as exc:
             logger.error("scheduled sync failed: %s", exc)
             run["ok"] = False
-            run["error"] = f"SyncError: {exc}"
+            run["error"] = f"{type(exc).__name__}: {exc}"
 
 
 def _configured_interval(env_var: str, default: float) -> float:
