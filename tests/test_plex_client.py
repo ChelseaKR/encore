@@ -20,6 +20,7 @@ from encore.plex import (
     ReadOnlySession,
 )
 from tests.plex_fixtures import (
+    FakeAlbum,
     FakeArtist,
     FakeLibrary,
     make_client_session,
@@ -118,7 +119,37 @@ def test_client_facade_exposes_no_mutating_operation() -> None:
     # machine_identifier joined the facade with F4 (Plex deep links in
     # notifications). It is a read of a value plexapi already holds — the
     # facade still exposes no verb that could write to Plex.
-    assert public_names == {"artists", "base_url", "machine_identifier", "music_libraries"}
+    # album_release_mbids is one more paged read (the same-name tie-breaker's input).
+    assert public_names == {
+        "album_release_mbids",
+        "artists",
+        "base_url",
+        "machine_identifier",
+        "music_libraries",
+    }
+
+
+def test_album_release_mbids_reads_plex_matches_in_one_listing_without_reloads() -> None:
+    library = FakeLibrary(
+        key="1",
+        title="Music",
+        artists=[FakeArtist("101", "Sentinel Band")],
+        albums=[
+            FakeAlbum("201", "101", "Matched", "rel-b"),
+            FakeAlbum("202", "101", "Unmatched"),
+            FakeAlbum("203", "101", "Also matched", "rel-a"),
+            FakeAlbum("204", "102", "Other artist", "rel-c"),
+        ],
+    )
+    session, base_url = make_client_session([library])
+    client = PlexMusicClient(base_url, "fixture-token", session=session)
+    assert client.album_release_mbids("1") == {"101": ("rel-a", "rel-b"), "102": ("rel-c",)}
+    # One album page and no per-album re-fetch (an empty GUID list must not reload).
+    assert [url for _, url in session.calls if "/all" in url] == [
+        "http://plex.test:32400/library/sections/1/all?includeGuids=1&type=9"
+    ]
+    assert not [url for _, url in session.calls if "/library/metadata/" in url]
+    assert all(method == "GET" for method, _ in session.calls)
 
 
 class _UnreachableSession(ReadOnlySession):

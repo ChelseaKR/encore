@@ -206,6 +206,9 @@ def _stored_hints(row: ArtistMatch) -> tuple[ArtistHints | None, str | None]:
         guid_mbid=raw.get("guid_mbid") if isinstance(raw.get("guid_mbid"), str) else None,
         type_hint=raw.get("type_hint") if isinstance(raw.get("type_hint"), str) else None,
         country_hint=raw.get("country_hint") if isinstance(raw.get("country_hint"), str) else None,
+        album_release_mbids=tuple(
+            m for m in raw.get("album_release_mbids") or [] if isinstance(m, str)
+        ),
     ), None
 
 
@@ -247,6 +250,24 @@ def _ranking_score(candidate: CandidateExplanation) -> float | None:
     return candidate.recorded_score
 
 
+# Reasons whose sentence does not depend on the stored candidates' scores.
+_FIXED_SENTENCES = {
+    "no-candidates": (
+        "MusicBrainz returned no candidate for this name, so there was nothing to score."
+    ),
+    "unrecorded": (
+        "This decision predates the recorded reason, so why it came out this way is "
+        "not knowable from the row; re-run `encore match` to record it."
+    ),
+    "tie-broken-by-plex-credit": (
+        "Two or more candidates shared this name within the {margin:.2f} ambiguity "
+        "margin, all clearing the {threshold:.2f} threshold. Exactly one of them is "
+        "credited on an album release Plex had already matched in your library, so "
+        "that one was chosen; the name alone would have gone to review."
+    ),
+}
+
+
 def _deciding_sentence(
     reason: str,
     candidates: tuple[CandidateExplanation, ...],
@@ -264,13 +285,9 @@ def _deciding_sentence(
             "attributes it to a candidate. The recorded reason above is the only "
             "authority on what was decided."
         )
-    if reason == "no-candidates":
-        return "MusicBrainz returned no candidate for this name, so there was nothing to score."
-    if reason == "unrecorded":
-        return (
-            "This decision predates the recorded reason, so why it came out this way is "
-            "not knowable from the row; re-run `encore match` to record it."
-        )
+    fixed = _FIXED_SENTENCES.get(reason)
+    if fixed is not None:
+        return fixed.format(threshold=threshold, margin=margin)
     if not candidates:
         return "No candidate was stored, so the decision cannot be attributed to one."
     best = candidates[0]

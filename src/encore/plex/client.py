@@ -43,6 +43,7 @@ READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 # Plex's numeric type for artist items in a music library, and the section
 # type string plexapi reports for music libraries.
 _MUSIC_SECTION_TYPE = "artist"
+_MBID_GUID_PREFIX = "mbid://"
 
 
 class PlexWriteAttemptError(RuntimeError):
@@ -222,3 +223,31 @@ class PlexMusicClient:
                 )
             )
         return artists
+
+    def album_release_mbids(self, library_key: str) -> dict[str, tuple[str, ...]]:
+        """Map each album artist's rating key to the MusicBrainz releases Plex matched.
+
+        Plex's music agent records a matched album as an ``mbid://<release>``
+        GUID. The matcher uses the artists credited on those releases to break
+        a tie between same-name MusicBrainz artists, and never as a match on
+        its own. One paged listing of the section's albums (GUIDs come
+        included), so a 1,000-album library is about ten GETs.
+
+        Raises:
+            ValueError: ``library_key`` is not a music library on this server.
+        """
+        section = self._server.library.sectionByID(int(library_key))
+        if str(section.type) != _MUSIC_SECTION_TYPE:
+            raise ValueError(f"Plex library {library_key} is not a music library")
+        found: dict[str, list[str]] = {}
+        for album in section.all(libtype="album"):
+            # Read the listing's own XML rather than `album.guids`: an album
+            # with no GUIDs is valid, and plexapi answers an empty list
+            # attribute by re-fetching the whole album, one request each.
+            parent = vars(album).get("parentRatingKey")
+            element = vars(album).get("_data")
+            for guid in element.findall("Guid") if element is not None else []:
+                value = str(guid.attrib.get("id") or "")
+                if parent is not None and value.startswith(_MBID_GUID_PREFIX):
+                    found.setdefault(str(parent), []).append(value[len(_MBID_GUID_PREFIX) :])
+        return {key: tuple(sorted(set(mbids))) for key, mbids in found.items()}

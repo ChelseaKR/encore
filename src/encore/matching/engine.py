@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from encore.matching.mb import ArtistCandidate, MusicBrainzClient, MusicBrainzError
@@ -24,15 +25,58 @@ from encore.matching.scoring import (
     AUTO_MATCH_THRESHOLD,
     ArtistHints,
     MatchDecision,
+    break_tie,
     decide,
     decision_reason,
 )
-from encore.models import ArtistMatch
+from encore.models import Artist, ArtistMatch
 from encore.storage import Storage
 
-__all__ = ["MatchEngine", "MatchingReport", "candidates_from_json", "run_matching_pass"]
+__all__ = [
+    "MAX_CREDIT_LOOKUPS",
+    "MatchEngine",
+    "MatchingReport",
+    "candidates_from_json",
+    "decide_with_plex_credits",
+    "run_matching_pass",
+]
 
 logger = logging.getLogger(__name__)
+
+# At most this many of an artist's Plex-matched releases are looked up to break
+# a same-name tie: one MusicBrainz request each, and only for a tied artist.
+MAX_CREDIT_LOOKUPS = 3
+# MusicBrainz's "Various Artists" is credited on compilations; it identifies no one.
+_VARIOUS_ARTISTS_MBID = "89ad4ac3-39f7-470e-963a-56509c546377"
+
+
+def decide_with_plex_credits(
+    hints: ArtistHints,
+    candidates: list[ArtistCandidate],
+    credits_for_release: Callable[[str], tuple[str, ...]],
+    auto_threshold: float = AUTO_MATCH_THRESHOLD,
+    ambiguity_margin: float = AMBIGUITY_MARGIN,
+    use_plex_credits: bool = True,
+) -> MatchDecision:
+    """`decide`, then settle a same-name tie from the releases Plex matched.
+
+    ``credits_for_release`` is only called for an ambiguous decision on an
+    artist with Plex-matched releases, at most `MAX_CREDIT_LOOKUPS` times.
+    The spike in `scripts/match_spike.py` calls this same function, so the
+    measured rate is the production rule's rate.
+    """
+    decision = decide(hints, candidates, auto_threshold, ambiguity_margin)
+    if (
+        not use_plex_credits
+        or not hints.album_release_mbids
+        or decision_reason(decision, auto_threshold, ambiguity_margin) != "ambiguous"
+    ):
+        return decision
+    credited: set[str] = set()
+    for release in hints.album_release_mbids[:MAX_CREDIT_LOOKUPS]:
+        credited.update(credits_for_release(release))
+    credited.discard(_VARIOUS_ARTISTS_MBID)
+    return break_tie(hints, decision, frozenset(credited), auto_threshold, ambiguity_margin)
 
 
 @dataclass
@@ -65,7 +109,8 @@ def run_matching_pass(storage: Storage, client: MusicBrainzClient) -> MatchingRe
     for artist in storage.list_unmatched_artists():
         report.candidates += 1
         try:
-            row = engine.match_artist(artist.plex_rating_key, ArtistHints(name=artist.name))
+            hints = ArtistHints(name=artist.name, album_release_mbids=_album_mbids(artist))
+            row = engine.match_artist(artist.plex_rating_key, hints)
         except MusicBrainzError:
             # Counts only — no artist name, no key (no-outing lens).
             report.failed += 1
@@ -82,6 +127,17 @@ def run_matching_pass(storage: Storage, client: MusicBrainzClient) -> MatchingRe
         report.failed,
     )
     return report
+
+
+def _album_mbids(artist: Artist) -> tuple[str, ...]:
+    """Return the Plex-matched releases sync stored for this artist (empty when none)."""
+    if not artist.album_mbids_json:
+        return ()
+    try:
+        raw: object = json.loads(artist.album_mbids_json)
+    except json.JSONDecodeError:
+        return ()  # unreadable tie-break input: the tie goes to review, as before
+    return tuple(m for m in raw if isinstance(m, str)) if isinstance(raw, list) else ()
 
 
 def _candidates_to_json(decision: MatchDecision) -> str:
@@ -122,6 +178,7 @@ def _hints_to_json(hints: ArtistHints) -> str:
             "guid_mbid": hints.guid_mbid,
             "type_hint": hints.type_hint,
             "country_hint": hints.country_hint,
+            "album_release_mbids": list(hints.album_release_mbids),
         }
     )
 
@@ -145,12 +202,14 @@ class MatchEngine:
         client: MusicBrainzClient,
         auto_threshold: float = AUTO_MATCH_THRESHOLD,
         ambiguity_margin: float = AMBIGUITY_MARGIN,
+        use_plex_credits: bool = True,
     ) -> None:
         """Wire the engine to a storage layer and a MusicBrainz client."""
         self._storage = storage
         self._client = client
         self._auto_threshold = auto_threshold
         self._ambiguity_margin = ambiguity_margin
+        self._use_plex_credits = use_plex_credits
 
     def match_artist(
         self,
@@ -173,11 +232,14 @@ class MatchEngine:
                 )
                 return cached
         candidates = self._client.search_artists(hints.name)
-        decision = decide(
+        decision = decide_with_plex_credits(
             hints,
             candidates,
+            # Late-bound: only a tied artist with Plex-matched releases reaches it.
+            lambda release: self._client.release_artist_mbids(release),
             auto_threshold=self._auto_threshold,
             ambiguity_margin=self._ambiguity_margin,
+            use_plex_credits=self._use_plex_credits,
         )
         row = self._persist_decision(artist_key, hints.name, decision, hints)
         logger.info(

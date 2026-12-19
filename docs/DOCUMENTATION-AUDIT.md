@@ -56,7 +56,7 @@ Counts, not verdicts. A count cannot pass or fail; it can only be current, which
 | Surface | Count | Evidence |
 | --- | ---: | --- |
 | Hand-authored docs | 40 | Markdown at the repository root and under `.github/` and `docs/`, plus the root legal and template files |
-| Test modules | 44 | `tests/test_*.py` |
+| Test modules | 45 | `tests/test_*.py` |
 | Test support files | 4 | other `tests/*.py` (fixtures, `__init__.py`) |
 | Workflow files | 5 | `.github/workflows/*.yml` |
 | Gate scripts | 10 | `scripts/*` (lint and mypy cover these to the same standard as `src`) |
@@ -127,6 +127,7 @@ Up to 5 representative files per category; the complete list follows below.
 - `tests/test_notify_render.py`
 - `tests/test_notify_webhook.py`
 - `tests/test_plex_client.py`
+- `tests/test_plex_credit_tiebreak.py`
 - `tests/test_portable.py`
 - `tests/test_published_claims.py`
 - `tests/test_recommend_engine.py`

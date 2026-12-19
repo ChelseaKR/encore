@@ -286,6 +286,19 @@ def _migration_0014_webhook_channels(connection: Connection) -> None:
         connection.exec_driver_sql("ALTER TABLE channels ADD COLUMN secret_cipher BLOB")
 
 
+def _migration_0015_album_mbids(connection: Connection) -> None:
+    """v15: add ``artists.album_mbids_json`` (the same-name tie-breaker's input).
+
+    NULL on every existing row until the next sync fills it, which is exactly
+    the old behavior: with no album releases, a tie goes to review.
+    Guarded: no-op on fresh, ALTER on an existing table.
+    """
+    SQLModel.metadata.create_all(connection)
+    columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(artists)")}
+    if "album_mbids_json" not in columns:
+        connection.exec_driver_sql("ALTER TABLE artists ADD COLUMN album_mbids_json TEXT")
+
+
 # Ordered forward migrations; index+1 is the schema version they produce.
 # Append-only: released migrations are never edited, only extended.
 MIGRATIONS: tuple[Callable[[Connection], None], ...] = (
@@ -303,6 +316,7 @@ MIGRATIONS: tuple[Callable[[Connection], None], ...] = (
     _migration_0012_match_evidence,
     _migration_0013_channel_routes,
     _migration_0014_webhook_channels,
+    _migration_0015_album_mbids,
 )
 
 

@@ -39,6 +39,14 @@ confirmation of a name that already matched.
   thing are a question for a person, not a coin flip.
 - No candidates at all is also a review-queue outcome, recorded as
   `no-candidates` so it reads differently from "scored badly".
+- **One exception settles a same-name tie.** When the best candidates are
+  inside the margin and Plex's own agent has matched some of this artist's
+  albums to MusicBrainz releases, encore looks up who is credited on up to
+  three of those releases. If exactly one tied candidate is credited, matches
+  the name exactly or by alias, and clears 0.90 on its own score, it is
+  auto-matched. No credit, a credit for none of the tied candidates, or credits
+  for two of them all leave the artist in review. The thresholds do not
+  change, and a name alone never auto-matches.
 
 The ranking and the margin both use the **raw** score, which can exceed 1.0
 once the GUID boost applies; what is stored beside each candidate is that
@@ -66,9 +74,10 @@ rescue a name mismatch.** When the boost is withheld for that reason,
 | --- | --- |
 | `auto-matched` | Cleared the threshold and the margin. |
 | `ambiguous` | Cleared the threshold; the runner-up was inside the margin. |
+| `tie-broken-by-plex-credit` | Same-name candidates were inside the margin, and exactly one is credited on an album release Plex had matched in your library. |
 | `below-threshold` | Nothing reached 0.90. |
 | `no-candidates` | MusicBrainz returned nothing to score. |
-| `unrecorded` | The decision predates this field. Not a fifth outcome — it means the row cannot say. Re-run `encore match` for that artist to record it. |
+| `unrecorded` | The decision predates this field. Not a sixth outcome — it means the row cannot say. Re-run `encore match` for that artist to record it. |
 
 `evidence` says how much of the arithmetic the stored row can support:
 `complete` (hints and the scorer's inputs were both kept), `candidates-only`
@@ -84,11 +93,11 @@ than as upstream has since revised it.
 They are set from the 23-case fixture battery in
 `tests/test_matching_engine.py`, which gates ≥95% correct decisions and zero
 wrong auto-matches on every run. The ≥90% *field* rate on a real library is
-the U8 validation spike. It ran on 2026-12-19 (`docs/u8-match-rate.md`): 84.4%
-auto-matched, short of 90%, with 342 of 343 checkable auto-matches agreeing with
-an independent reference. Nearly every review-queue artist shares an exact name
-with another MusicBrainz artist, so no threshold in this file closes the gap; a
-better tie-breaker would. The numbers stay as they are.
+the U8 validation spike. It ran on 2026-12-19 (`docs/u8-match-rate.md`): on the
+name alone, 84.4% auto-matched, short of 90%, because nearly every review-queue
+artist shares an exact name with another MusicBrainz artist. No threshold here
+closes that gap. The same-name tie-breaker above did: 99.0% (407 of 411), with
+the same single wrong auto-match. The numbers stay as they are.
 
 `encore matches audit --out audit.jsonl` writes every current decision with
 its evidence and an empty `correct` column, which is the sample sheet that

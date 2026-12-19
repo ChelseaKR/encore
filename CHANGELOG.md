@@ -284,6 +284,21 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Same-name artists are matched from the albums Plex already matched.** When
+  two or more MusicBrainz artists share a name inside the ambiguity margin,
+  `encore match` now looks up who is credited on up to three of the MusicBrainz
+  releases Plex's own agent matched for that artist's albums. If exactly one
+  tied candidate is credited, matches the name exactly or by alias, and clears
+  0.90 on its own score, it is auto-matched with the new reason
+  `tie-broken-by-plex-credit`, which `encore matches explain` spells out.
+  Anything else (no credit, a credit for none of the tied candidates, credits
+  for two) stays in review. The thresholds did not change, a name alone still
+  never auto-matches, and the lookups happen only for a tie. `encore sync` now
+  stores each artist's Plex-matched releases (schema v15) from one paged read
+  of the album list. On the U8 library this took the auto-match rate from 84.4%
+  to 99.0% (407 of 411) with the same one wrong auto-match, so M1's last exit
+  criterion is met (`docs/u8-match-rate.md`).
+
 - **A way to run encore every day before the setup wizard exists.**
   `compose.yaml` runs the image with its data in a named volume, listening on
   the local machine only, and `docs/run-it-daily.md` walks through connecting

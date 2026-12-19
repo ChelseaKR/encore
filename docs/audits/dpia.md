@@ -91,6 +91,20 @@ not change the notification egress in (3) above at all: choosing a Discord
 webhook still means choosing Discord as a reader of that feed. No new data
 class; no new retention; the risk table below is unchanged and its rows are now
 conditional on this setting rather than unconditional.
+**Same-name tie-breaker update (2026-12-19):** `artists.album_mbids_json`
+(schema v15) holds the MusicBrainz release MBIDs Plex's own agent matched for
+each artist's albums, read from the same read-only Plex listing as the rest of
+the inventory and kept with the artist row (replaced on every sync, gone with
+the database). It is taste data of the same kind as the artist list, so the
+same rules apply: it is never logged, it is not in `encore export`'s
+allow-list or in `encore matches audit` lines, and no notification carries it.
+The match row keeps the releases it was decided with in `hints_json`, beside the
+candidates it already stores. It widens the existing MetaBrainz flow from (2) rather than adding
+a recipient: when two MusicBrainz artists tie on a name, up to three of that
+artist's release MBIDs travel to the configured MusicBrainz host as
+`/release/{mbid}` lookups, under the same rate limiter and User-Agent and with
+nothing else attached. An untied artist sends none. `ENCORE_MB_BASE_URL` keeps
+these lookups on a self-hosted mirror exactly as it does searches.
 
 **Recheck trigger:** re-verify and expand this document whenever any of the
 following lands, and in any case no later than M1 (`docs/ROADMAP.md` §8):
