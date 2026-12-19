@@ -37,6 +37,10 @@ docker run -v encore-data:/data -p 8321:8321 encore
 #   docker run -v encore-data:/data -p 8321:8321 ghcr.io/chelseakr/encore
 ```
 
+To run it every day, with Plex connected, alerts set up and the first match done by
+hand, follow [`docs/run-it-daily.md`](docs/run-it-daily.md). It uses `compose.yaml` and
+the command line, because the setup wizard (F6) is not built yet.
+
 ## Why this exists
 
 Several tools sync with Plex, alert on new releases, or recommend music — SoulSync,

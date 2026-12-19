@@ -1,0 +1,22 @@
+# Run encore for daily use: `docker compose up -d --build`.
+# The full walkthrough, including first-time setup, is docs/run-it-daily.md.
+services:
+  encore:
+    # Built from this checkout. When a release image is published to GHCR,
+    # replace `build: .` with `image: ghcr.io/chelseakr/encore:<version>`.
+    build: .
+    restart: unless-stopped
+    # Listens on this machine only. encore has no sign-in yet (the onboarding
+    # wizard, F6, brings the admin password), so publish it to your network
+    # only if a calendar or feed reader elsewhere needs the feed URLs.
+    ports:
+      - "127.0.0.1:8321:8321"
+    volumes:
+      - encore-data:/data
+    environment:
+      # Every value here is the built-in default, listed so it is easy to find.
+      ENCORE_SYNC_INTERVAL_HOURS: "24"
+      ENCORE_NOTIFY_INTERVAL_MINUTES: "15"
+
+volumes:
+  encore-data:
