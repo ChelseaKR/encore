@@ -46,14 +46,17 @@ for rule in "${rule_files[@]}"; do
 done
 [ "$missing" -eq 0 ] || exit 1
 
-if ! out="$(uvx --from "$semgrep_pin" semgrep test "$rules_dir" 2>&1)"; then
+if ! out="$(uvx --python 3.12 --from "$semgrep_pin" semgrep test "$rules_dir" 2>&1)"; then
   printf '%s\n' "$out"
   echo "semgrep-test-gate: FAIL — the custom rules' unit tests did not pass." >&2
   exit 1
 fi
 printf '%s\n' "$out"
 
-if printf '%s' "$out" | grep -qi "no unit tests found"; then
+# A here-string, not `printf | grep -q`: under pipefail, grep -q exits on the
+# first match and printf can die of SIGPIPE, which fails the pipeline and makes
+# this check read "no match" exactly when the bad text is present (SC2337).
+if grep -qi "no unit tests found" <<<"$out"; then
   echo "semgrep-test-gate: FAIL — semgrep ran no unit tests (it exits 0 in that case)." >&2
   exit 1
 fi

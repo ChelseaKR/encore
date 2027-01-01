@@ -79,7 +79,11 @@ security: audit ## SAST + dependency + secret scans (SEC-07/11/13/17)
 	# BEFORE committing was not, and the pre-commit hook only helps if they
 	# ran `uvx pre-commit install`. Scan the working tree too (~0.4s).
 	gitleaks detect --source . --config .gitleaks.toml --no-banner --redact --no-git
-	uvx --from semgrep==1.166.0 semgrep scan \
+	# `--python 3.12`: uvx tool environments ignore .python-version and use the
+	# machine's default interpreter. On a host whose default is newer than any
+	# semgrep wheel (3.15 here, 2026-12-19) uvx builds semgrep from the sdist,
+	# which ships without semgrep-core, and the scan dies before it starts.
+	uvx --python 3.12 --from semgrep==1.166.0 semgrep scan \
 		--config .semgrep-rules --config p/default --config p/python \
 		--severity ERROR --error --metrics off --disable-nosem src tests
 	@./scripts/semgrep-test-gate.sh

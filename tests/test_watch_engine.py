@@ -278,10 +278,14 @@ def test_watch_cycle_logs_counts_never_identifiers(
     storage: Storage, httpx_mock: HTTPXMock, caplog: pytest.LogCaptureFixture
 ) -> None:
     _add_watched_artist(storage, "key-1", "Sentinel Artist Needle", "mb-sentinel-needle")
+    # watch_all_artists reads the real clock, so the release must be dated
+    # relative to it. A fixed "2026-12-01" passed until that day arrived and then
+    # turned main red with no commit (it was "upcoming" only while in the future).
+    upcoming = (dt.datetime.now(dt.UTC).date() + dt.timedelta(days=60)).isoformat()
     httpx_mock.add_response(
         json=mb_browse_response(
             mb_release_group(
-                "rg-sentinel-needle", "Sentinel Title Needle", first_release_date="2026-12-01"
+                "rg-sentinel-needle", "Sentinel Title Needle", first_release_date=upcoming
             )
         )
     )

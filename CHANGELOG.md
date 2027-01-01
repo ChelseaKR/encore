@@ -8,6 +8,19 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Main went red while the repository sat archived, with no commit to blame.**
+  Three things moved under it between 2026-10-21 and 2026-12-19. A watch-engine
+  test dated its "upcoming" release 2026-12-01 against the real clock, so it
+  stopped being upcoming on that day; it is now dated 60 days past today. The
+  audit found advisories in `filelock` 3.29.5, `msgpack` 1.2.1 and `oauthlib`
+  4.0.0 (dev and transitive dependencies), now 4.7.0, 1.2.4 and 4.0.1.
+  ShellCheck 0.12 flagged `printf | grep -q` in `scripts/semgrep-test-gate.sh`
+  (SC2337): under `pipefail`, `grep -q` can exit early and kill `printf` with
+  SIGPIPE, so the "semgrep ran no unit tests" check could read clean exactly
+  when the bad text was present. It now uses a here-string. The Semgrep `uvx`
+  calls also pin `--python 3.12`, because on a host whose default interpreter
+  is newer than any Semgrep wheel, uvx built Semgrep from source without its
+  engine and the scan could not start.
 - **The weekly full-history secret scan was red on two placeholder URLs, and
   the only built-in ways to clear it would have narrowed it.** PR #76 documented
   and tested the rule that a MusicBrainz base URL carrying userinfo is refused.
